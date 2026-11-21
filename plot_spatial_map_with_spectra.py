@@ -5,11 +5,21 @@ as plot_T_maps.py) with, on top of every spatial bin, a small plot of that bin's
 T(dv). The selected band's velocity range is shaded in every mini-plot, so the curve can be read against the
 map colour underneath. The thin white lines are the bin boundaries.
 
+Right-hand column: a slim colorbar fills the upper ~3/4, and the space below it holds mini heat maps of the
+binned map, drawn with the SAME colormap and colour scale as the main map (so they need no colorbar of their
+own), labelled only with what they show. --minimaps chooses them:
+    mean      average transmission in each bin, <T>_band (default)
+    median    median transmission in each bin
+    std       standard deviation of the transmission in each bin
+    bands     the average of the four other bands as well (each in its own colormap), which with `mean` makes a
+              column of five <T> mini-maps; the colorbar shrinks to make room
+--minimaps with no value draws none, and the colorbar then spans the full height. The mini-maps have one cell per
+spatial bin (equal-sized cells, even though the last bin row/column holds the remainder pixels).
+
 Reads   DIRECTORY/z0=<z>/tau_map_<z>_<suffix>.hdf5  from a FULL-MAP run with spatial binning, e.g.
     lumina_lya run ... --sampling band --dv-step 5 --binning-number 64        # an 8 x 8 grid
 which writes both `tau_band_avgs` (the maps) and `T_binned` [n, n, nf] (the spectra) to the same file.
-The grid is n = floor(sqrt(binning number)) bins per side; the last bin row/column holds any remainder pixels
-and is drawn at its true size.
+The grid is n = floor(sqrt(binning number)) bins per side.
 
 Usage:
     python plot_spatial_map_with_spectra.py --directory tau_maps_binned --redshifts 8 13 --band red \
@@ -45,8 +55,32 @@ def open_map_files(z0_dir):
     return [h5py.File(os.path.join(z0_dir, name), 'r') for name in names]
 
 
-def draw(s, band, outfile, fov, norm_mode, frac, alpha, inset_log, shade):
-    """Draw the figure for one (binned, full-map) file and return the inset axes keyed by (x-bin, y-bin)."""
+# figure geometry in inches (the main map is a square; the right-hand column is placed beside it)
+MAIN_IN, LEFT_IN, BOTTOM_IN, TOP_IN = 6.6, 0.85, 0.75, 0.45
+COL_PAD_IN, COL_W_IN = 0.28, 1.55
+CBAR_W_IN = 0.16                 # half the width of the previous colorbar
+MINI_MAX_IN, LABEL_H_IN, GAP_IN, CBAR_MIN_IN = 1.4, 0.22, 0.1, 1.2
+
+
+def band_style(band, norm_mode):
+    """Colormap and colour scale of a band, as in plot_T_maps.py."""
+    cmap = LinearSegmentedColormap.from_list(f'band_{BAND_NAMES[band]}', ['black', BAND_COLORS[band], 'white'])
+    cmap.set_bad('black')
+    use_log = norm_mode == 'log' or (norm_mode == 'auto' and band < 3)
+    return cmap, (LogNorm(vmin=1e-10, vmax=1.0) if use_log else Normalize(vmin=0.0, vmax=1.0))
+
+
+def block_stat(values, edges, fn):
+    """Statistic `fn` of the map pixels in every spatial bin -> [k, k] (first index = x-bin)."""
+    k = len(edges) - 1
+    return np.array([[fn(values[edges[bx]:edges[bx + 1], edges[by]:edges[by + 1]]) for by in range(k)]
+                     for bx in range(k)])
+
+
+def draw(s, band, outfile, fov, norm_mode, frac, alpha, inset_log, shade, minimaps=('mean',)):
+    """Draw the figure for one (binned, full-map) file; return (z0, inset axes by (x-bin, y-bin), mini-maps).
+
+    The mini-maps are returned as a list of (label, axes, array)."""
     if 'T_binned' not in s:
         raise KeyError("No 'T_binned' dataset: run lumina_lya with --binning-number n*n on the full map.")
     z0 = float(np.asarray(s.attrs['SourceRedshiftRequested']).squeeze())
@@ -60,13 +94,32 @@ def draw(s, band, outfile, fov, norm_mode, frac, alpha, inset_log, shade):
     edges = np.append(np.arange(k) * m, npix)                    # bin boundaries in pixels (last bin takes the remainder)
     half = fov / 2.0
     coord = lambda pix: -half + pix * fov / npix                 # pixel index -> degrees
+    tag = BAND_NAMES[band]
+    cmap, norm = band_style(band, norm_mode)
 
-    cmap = LinearSegmentedColormap.from_list(f'band_{band}', ['black', BAND_COLORS[band], 'white'])
-    cmap.set_bad('black')
-    use_log = norm_mode == 'log' or (norm_mode == 'auto' and band < 3)       # same rule as plot_T_maps.py
-    norm = LogNorm(vmin=1e-10, vmax=1.0) if use_log else Normalize(vmin=0.0, vmax=1.0)
+    # ---- mini-maps: (label, [k, k] array, colormap, colour scale)
+    specs = []
+    for name in minimaps:
+        if name == 'mean':
+            specs.append((rf'$\langle\mathcal{{T}}\rangle_{{\rm {tag}}}$', block_stat(Tmap, edges, np.mean), cmap, norm))
+        elif name == 'median':
+            specs.append((rf'median $\mathcal{{T}}_{{\rm {tag}}}$', block_stat(Tmap, edges, np.median), cmap, norm))
+        elif name == 'std':
+            specs.append((rf'$\sigma_{{\mathcal{{T}},\rm {tag}}}$', block_stat(Tmap, edges, np.std), cmap, norm))
+        elif name == 'bands':
+            for b in (b for b in range(5) if b != band):
+                cb_, nb_ = band_style(b, norm_mode)
+                specs.append((rf'$\langle\mathcal{{T}}\rangle_{{\rm {BAND_NAMES[b]}}}$',
+                              block_stat(np.exp(-s['tau_band_avgs'][b]), edges, np.mean), cb_, nb_))
+    n = len(specs)
+    mini = max(0.4, min(MINI_MAX_IN, (MAIN_IN - CBAR_MIN_IN) / n - LABEL_H_IN - GAP_IN)) if n else 0.0
+    stack = n * (mini + LABEL_H_IN + GAP_IN)                     # height taken by the mini-maps, bottom-aligned
 
-    fig, ax = plt.subplots(figsize=(8.6, 8))
+    fig_w = LEFT_IN + MAIN_IN + COL_PAD_IN + COL_W_IN + 0.1
+    fig_h = BOTTOM_IN + MAIN_IN + TOP_IN
+    place = lambda x, y, w, h: [x / fig_w, y / fig_h, w / fig_w, h / fig_h]       # inches -> figure fractions
+    fig = plt.figure(figsize=(fig_w, fig_h))
+    ax = fig.add_axes(place(LEFT_IN, BOTTOM_IN, MAIN_IN, MAIN_IN))
     # same orientation as plot_T_maps.py: first array index (x) runs up the vertical axis
     im = ax.imshow(Tmap, cmap=cmap, norm=norm, origin='lower', extent=[-half, half, -half, half])
     for e in edges[1:-1]:
@@ -84,7 +137,6 @@ def draw(s, band, outfile, fov, norm_mode, frac, alpha, inset_log, shade):
             ia = ax.inset_axes([x0 + pad * w, y0 + pad * h, frac * w, frac * h], transform=ax.transData)
             ia.plot(dv, spectra[bx, by], color='r', lw=0.7)
             if shade:
-                # ia.axvspan(lo, hi, color=BAND_COLORS[band], alpha=0.30, lw=0)
                 ia.axvspan(lo, hi, color='r', alpha=0.30, lw=0)
             ia.set_xlim(dv.min(), dv.max())
             if inset_log:
@@ -100,12 +152,28 @@ def draw(s, band, outfile, fov, norm_mode, frac, alpha, inset_log, shade):
             insets[(bx, by)] = ia
     ax.set_xlabel(r'$\Delta\Theta$ [degrees]')
     ax.set_ylabel(r'$\Delta\Theta$ [degrees]')
-    ax.set_title(f'$z_0$={z0:.2f}, {BAND_NAMES[band]} band   '
+    ax.set_title(f'$z_0$={z0:.2f}, {tag} band   '
                  f'(mini-plots: $\\mathcal{{T}}(\\Delta v)$, {dv.min():.0f} to {dv.max():.0f} km/s, per spatial bin)', fontsize=10)
-    fig.colorbar(im, ax=ax, fraction=0.046, pad=0.02, label=rf'$\mathcal{{T}}_{{\rm {BAND_NAMES[band]}}}$')
+
+    # ---- right-hand column: slim colorbar on top, mini-maps below
+    col_x = LEFT_IN + MAIN_IN + COL_PAD_IN
+    cax = fig.add_axes(place(col_x, BOTTOM_IN + stack, CBAR_W_IN, MAIN_IN - stack))
+    cb = fig.colorbar(im, cax=cax)
+    cb.set_label(rf'$\mathcal{{T}}_{{\rm {tag}}}$')
+    minis = []
+    for i, (label, arr, cm_, nm_) in enumerate(specs):                       # i = 0 is the top mini-map
+        y0 = BOTTOM_IN + (n - 1 - i) * (mini + LABEL_H_IN + GAP_IN)
+        mx = fig.add_axes(place(col_x, y0, mini, mini))
+        mx.imshow(arr, cmap=cm_, norm=nm_, origin='lower', interpolation='nearest')
+        mx.set_xticks([])
+        mx.set_yticks([])
+        for spine in mx.spines.values():
+            spine.set_linewidth(0.5)
+        fig.text((col_x + mini / 2) / fig_w, (y0 + mini + 0.03) / fig_h, label, ha='center', va='bottom', fontsize=8)
+        minis.append((label, mx, arr))
     fig.savefig(outfile, dpi=200, bbox_inches='tight')
     plt.close(fig)
-    return z0, insets
+    return z0, insets, minis
 
 
 def main():
@@ -119,10 +187,12 @@ def main():
     p.add_argument('--norm', choices=['auto', 'log', 'linear'], default='auto',
                    help='map colour scale: auto = log for the three bluest bands, linear for red/ultrared (as plot_T_maps.py)')
     p.add_argument('--inset-frac', type=float, default=1.0, help='fraction of each bin filled by its mini-plot')
-    p.add_argument('--inset-alpha', type=float, default=0,
+    p.add_argument('--inset-alpha', type=float, default=0.25,
                    help='opacity of the white mini-plot background (0 = see the whole map through it)')
     p.add_argument('--inset-log', action='store_true', help='logarithmic transmission axis in the mini-plots')
     p.add_argument('--no-shade', action='store_true', help='do not shade the band range in the mini-plots')
+    p.add_argument('--minimaps', nargs='*', choices=['mean', 'median', 'std', 'bands'], default=['mean'],
+                   help='mini heat maps below the colorbar (default: mean); give no value for none')
     args = p.parse_args()
 
     data_dir = os.path.abspath(args.directory)
@@ -145,7 +215,7 @@ def main():
                 raise ValueError('Expected one full-map file per redshift (a run with --binning-number, no --chunk).')
             out = args.output.format(z=z)
             draw(files[0], BAND_NAMES.index(args.band), out, args.fov_deg, args.norm, args.inset_frac,
-                 args.inset_alpha, args.inset_log, not args.no_shade)
+                 args.inset_alpha, args.inset_log, not args.no_shade, args.minimaps)
             print(f'Wrote {out}')
         finally:
             for f in files:
