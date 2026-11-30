@@ -194,6 +194,7 @@ def main():
     sm.set_array([])
     cbar = fig.colorbar(sm, ax=axes, pad=0.015, aspect=30, fraction=0.02)
     cbar.set_label(r'$z_0$', fontsize=10)
+    fig.tight_layout(pad=3.0, w_pad=2.0, h_pad=2.5)
     fig.savefig(args.output, dpi=200, bbox_inches='tight')
     print(f'Wrote {args.output}')
 
