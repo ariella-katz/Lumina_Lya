@@ -181,11 +181,11 @@ def main():
         ax.set_xlabel(r'$\theta$ [arcmin]', fontsize=9)
         ax.minorticks_on()
     axes[0].set_ylabel(r'$\xi(\theta)$', fontsize=10)
+    plt.subplots_adjust(wspace=0.3, hspace=0.5)
     sm = plt.cm.ScalarMappable(cmap=cmap, norm=norm)
     sm.set_array([])
     cbar = fig.colorbar(sm, ax=axes, pad=0.015, aspect=30, fraction=0.02)
     cbar.set_label(r'$z_0$', fontsize=10)
-    plt.subplots_adjust(wspace=0.4, hspace=0.5)
     fig.savefig(args.output, dpi=200, bbox_inches='tight')
     print(f'Wrote {args.output}')
 
