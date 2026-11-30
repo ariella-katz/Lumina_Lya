@@ -99,7 +99,9 @@ def plot_waterfalls(records, outfile='spectra_waterfalls.png'):
         T_int_mean = np.mean(np.sum(Ts, axis=-1))
         dv_mins = np.argmin(Ts < 1.-0.9999966, axis=-1)
         T_ints = np.sum(Ts, axis=-1)
-        ax.hist2d(dv_mins, T_ints, bins=50)
+        norm = plt.colors.Normalize(vmin=0, vmax=len(dv_mins.flatten()))
+        hist = ax.hist2d(dv_mins, T_ints, bins=50, norm=norm)
+        ax.colorbar()
         ax.text(0.04, 0.94, f'$z_0$={z0:.1f}', transform=ax.transAxes, ha='left', va='top',
                 color='white', fontsize=10,
                 bbox=dict(boxstyle='round,pad=0.25', facecolor='black', edgecolor='none', alpha=0.6))
@@ -111,6 +113,10 @@ def plot_waterfalls(records, outfile='spectra_waterfalls.png'):
         ax.set_ylabel(r'$\mathcal{T}^\text{int}$')
     for ax in axes.flat:
         ax.yaxis.set_major_locator(MaxNLocator(integer=True))
+    pos1 = axes[0, -1].get_position()
+    pos2 = axes[-1, -1].get_position()
+    cax = fig.add_axes([pos1.x1+0.01, pos2.y1, 0.005, pos1.y0-pos2.y1])
+    fig.colorbar(hist, cax=cax, orientation='vertical')
     fig.savefig(outfile, dpi=200, bbox_inches='tight')
     print(f'Wrote {outfile}')
 
