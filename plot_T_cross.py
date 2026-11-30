@@ -577,7 +577,7 @@ def main():
             z0_ss.append(h5py.File(filepath, 'r'))
         ss.append(z0_ss)
     plot_T_cross_1D(ss, lightcone_file)
-    plot_T_cross_2D(ss, lightcone_file)
+    # plot_T_cross_2D(ss, lightcone_file)
 
 
 if __name__ == "__main__":
