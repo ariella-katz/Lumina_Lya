@@ -99,7 +99,7 @@ def plot_waterfalls(records, outfile='spectra_waterfalls.png'):
         T_int_mean = np.mean(np.sum(Ts, axis=-1))
         dv_mins = np.argmin(Ts < 1.-0.9999966, axis=-1)
         T_ints = np.sum(Ts, axis=-1)
-        norm = plt.colors.Normalize(vmin=0, vmax=len(dv_mins.flatten()))
+        norm = Normalize(vmin=0, vmax=len(dv_mins.flatten()))
         hist = ax.hist2d(dv_mins, T_ints, bins=50, norm=norm)
         ax.colorbar()
         ax.text(0.04, 0.94, f'$z_0$={z0:.1f}', transform=ax.transAxes, ha='left', va='top',
