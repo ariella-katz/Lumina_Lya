@@ -140,7 +140,7 @@ def compute_curves(records, theta_deg, nbins, apod_frac, apod_kind):
     """curves[panel] = [(z0, ell, Delta^2_ell), ...] using the advisor's smith.radial_power_spectrum."""
     curves = [[] for _ in PANEL_LABELS]
     for r in records:
-        for p, map2 in enumerate((r['T_r'], r['density'], r['x_HII'])):
+        for p, map2 in enumerate((r['T_r'], r['density'], r['x_HII'], r['rho_HI'])):
             ell, Cl, *_ = smith.radial_power_spectrum(
                 r['T_r'], map2=map2, theta_deg=theta_deg, nbins=nbins, logbins=True,
                 apod_frac=apod_frac, apod_kind=apod_kind)
