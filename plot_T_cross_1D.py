@@ -180,7 +180,7 @@ def main():
 
     z0s = [r['z0'] for r in records]
     cmap = plt.get_cmap(args.cmap)
-    norm = Normalize(vmin=min(z0s-1), vmax=max(z0s))
+    norm = Normalize(vmin=min(z0s)-1, vmax=max(z0s))
     fig, axes = plt.subplots(1, 3, figsize=(3 * 3.3, 3.0), sharex=True)
     for ax, label, panel in zip(axes, PANEL_LABELS, curves):
         for z0, theta, xi in panel:
