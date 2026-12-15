@@ -133,14 +133,26 @@ def load_records(map_dir, lightcone_file):
 
 # ----------------------------------------------------------------------------- correlations
 def compute_curves(records, theta_deg, nbins, apod_frac, apod_kind):
-    """curves[panel] = [(z0, theta_arcmin, xi), ...] using the advisor's smith.radial_correlation_function."""
+    """curves[panel] = [(z0, theta_arcmin, r), ...]; r is the correlation coefficient in [-1, 1]."""
     curves = [[] for _ in PANEL_LABELS]
+    kw = dict(theta_deg=theta_deg, nbins=nbins, logbins=True,
+              apod_frac=apod_frac, apod_kind=apod_kind)
+
+    def variance(m):
+        # zero-lag pixel of the 2D autocorrelation (same estimator as the cross term)
+        _, _, xi2d = smith.correlation_function_2d(
+            m, map2=m, theta_deg=theta_deg, apod_frac=apod_frac, apod_kind=apod_kind)
+        n = xi2d.shape[0]
+        return xi2d[n // 2, n // 2]
+
     for r in records:
+        var_T = variance(r['T_r'])
         for p, map2 in enumerate((r['T_r'], r['density'], r['x_HII'])):
-            theta, xi, *_ = smith.radial_correlation_function(
-                r['T_r'], map2=map2, theta_deg=theta_deg, nbins=nbins, logbins=True,
-                apod_frac=apod_frac, apod_kind=apod_kind)
-            curves[p].append((r['z0'], np.rad2deg(theta) * 60.0, xi))
+            theta, xi, *_ = smith.radial_correlation_function(r['T_r'], map2=map2, **kw)
+            var_2 = var_T if p == 0 else variance(map2)
+            denom = np.sqrt(var_T * var_2)
+            r_theta = xi / denom if denom > 0 else np.full_like(xi, np.nan)
+            curves[p].append((r['z0'], np.rad2deg(theta) * 60.0, r_theta))
     return curves
 
 
@@ -155,7 +167,7 @@ def main():
     p.add_argument('--nbins', type=int, default=64, help='number of log-spaced separation bins')
     p.add_argument('--apod-frac', type=float, default=0.05, help='apodization taper fraction')
     p.add_argument('--apod-kind', choices=['tukey', 'hann'], default='tukey')
-    p.add_argument('--yscale', choices=['linear', 'symlog'], default='linear')
+    # p.add_argument('--yscale', choices=['linear', 'symlog'], default='linear')
     p.add_argument('--cmap', default='inferno_r')
     args = p.parse_args()
 
@@ -168,19 +180,22 @@ def main():
 
     z0s = [r['z0'] for r in records]
     cmap = plt.get_cmap(args.cmap)
-    norm = Normalize(vmin=min(z0s), vmax=max(z0s))
+    norm = Normalize(vmin=min(z0s-1), vmax=max(z0s))
     fig, axes = plt.subplots(1, 3, figsize=(3 * 3.3, 3.0), sharex=True)
     for ax, label, panel in zip(axes, PANEL_LABELS, curves):
         for z0, theta, xi in panel:
             ax.plot(theta, xi, color=cmap(norm(z0)), lw=1.5)
         ax.set_xscale('log')
-        if args.yscale == 'symlog':
-            ymax = np.nanmax([np.nanmax(np.abs(xi)) for _, _, xi in panel])
-            ax.set_yscale('symlog', linthresh=1e-3 * ymax)
+        # if args.yscale == 'symlog':
+        #     ymax = np.nanmax([np.nanmax(np.abs(xi)) for _, _, xi in panel])
+        #     ax.set_yscale('symlog', linthresh=1e-3 * ymax)
+        ax.set_ylim(-1,1)
+        ax.axvline(3.6, color='k', lw=0.5, zorder=1)
+        ax.axhline(0, color='k', lw=0.5, zorder=0)
         ax.set_title(label, fontsize=10)
         ax.set_xlabel(r'$\theta$ [arcmin]', fontsize=9)
         ax.minorticks_on()
-    axes[0].set_ylabel(r'$\xi(\theta)$', fontsize=10)
+    axes[0].set_ylabel(r'$r(\theta)$', fontsize=10)
     plt.subplots_adjust(wspace=0.3, hspace=0.5)
     sm = plt.cm.ScalarMappable(cmap=cmap, norm=norm)
     sm.set_array([])
