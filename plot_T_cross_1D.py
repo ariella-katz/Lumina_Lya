@@ -183,13 +183,13 @@ def main():
     norm = Normalize(vmin=min(z0s)-1, vmax=max(z0s))
     fig, axes = plt.subplots(1, 3, figsize=(3 * 3.3, 3.0), sharex=True)
     for ax, label, panel in zip(axes, PANEL_LABELS, curves):
-        for z0, theta, xi in panel:
+        for z0, theta, xi in reversed(panel):
             ax.plot(theta, xi, color=cmap(norm(z0)), lw=1.5)
         ax.set_xscale('log')
         # if args.yscale == 'symlog':
         #     ymax = np.nanmax([np.nanmax(np.abs(xi)) for _, _, xi in panel])
         #     ax.set_yscale('symlog', linthresh=1e-3 * ymax)
-        ax.set_ylim(-1,1)
+        # ax.set_ylim(-1,1)
         ax.axvline(3.6, color='k', lw=0.5, zorder=1)
         ax.axhline(0, color='k', lw=0.5, zorder=0)
         ax.set_title(label, fontsize=10)
