@@ -175,7 +175,7 @@ def main():
     norm = Normalize(vmin=min(z0s)-1, vmax=max(z0s))
     fig, axes = plt.subplots(1, 4, figsize=(4 * 3.3, 3.0), sharex=True)
     for ax, label, panel in zip(axes, PANEL_LABELS, curves):
-        for z0, ell, d2 in panel:
+        for z0, ell, d2 in reversed(panel):
             ax.plot(ell, d2, color=cmap(norm(z0)), lw=1.5)
         ax.set_xscale('log')
         scale = args.yscale
