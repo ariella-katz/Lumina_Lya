@@ -35,7 +35,8 @@ except ImportError as err:
 RED = 3                                              # band index: UB, B, C, R, UR
 PANEL_LABELS = [r'$\mathcal{T}_\text{int, R}\times\mathcal{T}_\text{int, R}$',
                 r'$\mathcal{T}_\text{int, R}\times$ Density',
-                r'$\mathcal{T}_\text{int, R}\times$ Ionized Fraction']
+                r'$\mathcal{T}_\text{int, R}\times$ Ionized Fraction',
+                r'$\mathcal{T}_\text{int, R}\times$ HI Density']
 
 
 # ----------------------------------------------------------------------------- reading
@@ -125,6 +126,7 @@ def load_records(map_dir, lightcone_file):
         dens, hii = SliceReader(cone['Density']), SliceReader(cone['HII_Fraction'])
         for e in entries:
             e['density'], e['x_HII'] = dens[e['cell']], hii[e['cell']]
+            e['rho_HI'] = e['density'] * np.clip(1.0 - e['x_HII'], 0.0, 1.0)   # density x neutral fraction
             if e['density'].shape != e['T_r'].shape:
                 raise ValueError(f"z0={e['z0']}: map is {e['T_r'].shape} but the lightcone slice is {e['density'].shape}")
     entries.sort(key=lambda e: e['z0'])
@@ -147,7 +149,7 @@ def compute_curves(records, theta_deg, nbins, apod_frac, apod_kind):
 
     for r in records:
         var_T = variance(r['T_r'])
-        for p, map2 in enumerate((r['T_r'], r['density'], r['x_HII'])):
+        for p, map2 in enumerate((r['T_r'], r['density'], r['x_HII'], r['rho_HI'])):
             theta, xi, *_ = smith.radial_correlation_function(r['T_r'], map2=map2, **kw)
             var_2 = var_T if p == 0 else variance(map2)
             denom = np.sqrt(var_T * var_2)
@@ -181,7 +183,7 @@ def main():
     z0s = [r['z0'] for r in records]
     cmap = plt.get_cmap(args.cmap)
     norm = Normalize(vmin=min(z0s)-1, vmax=max(z0s))
-    fig, axes = plt.subplots(1, 3, figsize=(3 * 3.3, 3.0), sharex=True)
+    fig, axes = plt.subplots(1, 4, figsize=(4 * 3.3, 3.0), sharex=True)
     for ax, label, panel in zip(axes, PANEL_LABELS, curves):
         for z0, theta, xi in reversed(panel):
             ax.plot(theta, xi, color=cmap(norm(z0)), lw=1.5)
