@@ -38,8 +38,8 @@ except ImportError as err:
 RED = 3                                              # band index: UB, B, C, R, UR
 PANEL_LABELS = [r'$\mathcal{T}_\text{int, R}\times\mathcal{T}_\text{int, R}$',
                 r'$\mathcal{T}_\text{int, R}\times$ Density',
-                r'$\mathcal{T}_\text{int, R}\times$ Ionized Fraction']
-
+                r'$\mathcal{T}_\text{int, R}\times$ Ionized Fraction',
+                r'$\mathcal{T}_\text{int, R}\times$ HI Density']
 
 # ----------------------------------------------------------------------------- reading
 def z0_folders(data_dir):
@@ -128,6 +128,7 @@ def load_records(map_dir, lightcone_file):
         dens, hii = SliceReader(cone['Density']), SliceReader(cone['HII_Fraction'])
         for e in entries:
             e['density'], e['x_HII'] = dens[e['cell']], hii[e['cell']]
+            e['rho_HI'] = e['density'] * np.clip(1.0 - e['x_HII'], 0.0, 1.0)   # density x neutral fraction
             if e['density'].shape != e['T_r'].shape:
                 raise ValueError(f"z0={e['z0']}: map is {e['T_r'].shape} but the lightcone slice is {e['density'].shape}")
     entries.sort(key=lambda e: e['z0'])
@@ -171,8 +172,8 @@ def main():
 
     z0s = [r['z0'] for r in records]
     cmap = plt.get_cmap(args.cmap)
-    norm = Normalize(vmin=min(z0s), vmax=max(z0s))
-    fig, axes = plt.subplots(1, 3, figsize=(3 * 3.3, 3.0), sharex=True)
+    norm = Normalize(vmin=min(z0s)-1, vmax=max(z0s))
+    fig, axes = plt.subplots(1, 4, figsize=(4 * 3.3, 3.0), sharex=True)
     for ax, label, panel in zip(axes, PANEL_LABELS, curves):
         for z0, ell, d2 in panel:
             ax.plot(ell, d2, color=cmap(norm(z0)), lw=1.5)
@@ -194,6 +195,7 @@ def main():
     sm = plt.cm.ScalarMappable(cmap=cmap, norm=norm)
     sm.set_array([])
     cbar = fig.colorbar(sm, ax=axes, pad=0.015, aspect=30, fraction=0.02)
+    cbar.ax.set_ylim(min(z0s), max(z0s))
     cbar.set_label(r'$z_0$', fontsize=10)
     fig.savefig(args.output, dpi=200, bbox_inches='tight')
     print(f'Wrote {args.output}')
